@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repo viewer</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 700px; margin: auto; padding: 16px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; }
+  button { font: inherit; padding: 10px; margin-top: 6px; cursor: pointer; }
+  .file { display: block; width: 100%; text-align: left; font-family: monospace; }
+  pre { overflow: auto; max-height: 60vh; padding: 10px; border: 1px solid gray; }
+</style>
+</head>
+<body>
+<h1>Repo viewer</h1>
+<input id="name" value="IainKay/ram-altman" placeholder="owner/repo">
+<button id="load">Load</button>
+<p id="status"></p>
+<div id="info"></div>
+<div id="files"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function add(parent, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text; // textContent so file contents never run as HTML
+  parent.append(el);
+  return el;
+}
+
+async function get(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} from GitHub`);
+  return res;
+}
+
+async function load() {
+  $("info").replaceChildren();
+  $("files").replaceChildren();
+  $("status").textContent = "Loading...";
+  try {
+    const api = `https://api.github.com/repos/${$("name").value.trim()}`;
+    const repo = await (await get(api)).json();
+    const items = await (await get(`${api}/contents`)).json();
+    const files = items.filter((item) => item.type === "file");
+
+    add($("info"), "h2", repo.full_name);
+    add($("info"), "p", `Owner: ${repo.owner.login}`);
+    add($("info"), "p", `Created: ${new Date(repo.created_at).toLocaleString()}`);
+    add($("info"), "p", `Files: ${files.length}`);
+
+    files.forEach((file, i) => {
+      const branch = i === files.length - 1 ? "└──" : "├──";
+      const button = add($("files"), "button", `${branch} ${file.name}`);
+      button.className = "file";
+      const box = add($("files"), "pre", "");
+      box.hidden = true;
+      let loaded = false;
+
+      button.onclick = async () => {
+        box.hidden = !box.hidden;
+        if (box.hidden || loaded) return;
+        box.textContent = "Loading...";
+        try {
+          box.textContent = await (await get(file.download_url)).text();
+          loaded = true;
+        } catch (err) {
+          box.textContent = err.message;
+        }
+      };
+    });
+    $("status").textContent = "";
+  } catch (err) {
+    $("status").textContent = err.message;
+  }
+}
+
+$("load").onclick = load;
+</script>
+</body>
+</html>
